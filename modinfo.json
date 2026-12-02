@@ -1,0 +1,17 @@
+{
+  "type": "code",
+  "modid": "cataclysm",
+  "name": "Cataclysm",
+  "authors": [
+    "HansJack"
+  ],
+  "description": "Staged volcanic eruptions for Vintage Story 1.23, with wind-borne ash clouds, volcanic lightning, lava, pyroclastic currents and lahars.",
+  "version": "1.0.0",
+  "side": "universal",
+  "requiredOnClient": true,
+  "requiredOnServer": true,
+  "dependencies": {
+    "game": "1.23.0-pre.2",
+    "survival": ""
+  }
+}

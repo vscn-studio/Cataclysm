@@ -1,0 +1,9 @@
+{
+  "type": "code",
+  "modid": "cataclysmchecks",
+  "name": "Cataclysm dedicated server checks",
+  "authors": ["HansJack"],
+  "version": "1.0.0",
+  "side": "server",
+  "dependencies": {"cataclysm":"1.0.0"}
+}

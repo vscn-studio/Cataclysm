@@ -1,0 +1,4 @@
+{
+  "type": "code", "modid": "cataclysmlegacyseed", "name": "Cataclysm legacy fixture writer",
+  "authors": ["HansJack"], "version": "0.3.0", "side": "server", "dependencies": {"cataclysm": "0.2.2"}
+}

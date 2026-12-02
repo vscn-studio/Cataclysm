@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GameDir Condition="'$(GameDir)' == ''">$(VINTAGE_STORY)</GameDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Cataclysm.csproj" Private="false" />
+    <Reference Include="$(GameDir)/Mods/VSSurvivalMod.dll" Private="false" />
+    <Reference Include="$(GameDir)/VintagestoryAPI.dll" Private="false" />
+    <Reference Include="$(GameDir)/Lib/protobuf-net.dll" Private="false" />
+    <Reference Include="$(GameDir)/Lib/Newtonsoft.Json.dll" Private="false" />
+    <None Update="modinfo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,15 @@
+# Build output and local IDE settings
+[Bb]in/
+[Oo]bj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+
+# Local game worlds, logs, settings and capture tools
+/.playtest/
+
+# Generated packages and archives
+/artifacts/
+*.[Zz][Ii][Pp]
