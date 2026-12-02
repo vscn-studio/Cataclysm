@@ -145,3 +145,11 @@ dotnet build Cataclysm.csproj -c Release
 ```
 
 The installable mod is written to `artifacts/cataclysm_1.0.0.zip`. The dedicated-server acceptance mod lives in [tests/ServerChecks](tests/ServerChecks).
+
+## License and project references
+
+Cataclysm's original code, shaders and documentation are available under the [MIT License](LICENSE).
+
+VS-Terrain-Diffusion, Alterrain and VSRiverGen served as design references for terrain and waterways. During development, MVL's VSRun launched the offline client for eruption tests and in-game screenshots.
+
+Runtime references include the Vintage Story API, the Essentials and Survival modules, and the copies of Harmony, protobuf-net and Newtonsoft.Json supplied with the game. Cataclysm uses Harmony to adjust ash cloud rendering and protobuf-net to synchronize event state. Third-party libraries and game assets, including the artwork visible in the screenshots, retain their respective licenses.

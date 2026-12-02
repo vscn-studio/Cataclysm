@@ -145,3 +145,11 @@ dotnet build Cataclysm.csproj -c Release
 ```
 
 安装包输出到 `artifacts/cataclysm_1.0.0.zip`。专服验收代码位于 [tests/ServerChecks](tests/ServerChecks)。
+
+## 许可证与项目来源
+
+Cataclysm 的原创代码、着色器和文档采用 [MIT 许可证](LICENSE)。
+
+VS-Terrain-Diffusion、Alterrain 和 VSRiverGen 用作地形与水系设计参考。开发期间使用 MVL 的 VSRun 启动离线客户端，测试喷发并拍摄实机截图。
+
+运行时引用 Vintage Story API、Essentials 和 Survival 模块，以及游戏随附的 Harmony、protobuf-net 和 Newtonsoft.Json。模组通过 Harmony 调整灰云渲染，用 protobuf-net 同步事件状态。第三方库及游戏提供的素材（包括截图中的原版美术）遵循各自的许可。
