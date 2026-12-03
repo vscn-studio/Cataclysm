@@ -20,6 +20,8 @@ Enter **`/cataclysm trigger 11`** in overworld chat for immediate touchdown at y
 
 Tornadoes can form near players in warm, wet conditions with enough wind. By default the eye follows a curved track about 287 blocks downwind inside a 360-block event radius. The updraft expands and contracts around a nominal radius of 72 blocks. Clouds roll and darken, and occasional lightning lights up the curved funnel. Dust feeds inward at ground level and spins faster near the core. Wood fragments and stones spiral upward through slanting rain, and gusts throw some of them clear. The wind also lifts exposed animals and survival players.
 
+![A tornado funnel stretches from low clouds to a wooded ridge, lifting dust from the ground](docs/images/violent-tornado.webp)
+
 | Along the track | What to look for |
 | --- | --- |
 | Naturally grown trees | Trunks fall downwind and snap into debris when the landing is blocked. Branches and leaves are torn from the same crown over successive gusts. |
