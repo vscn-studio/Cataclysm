@@ -33,7 +33,8 @@ public sealed class Landscape(ICoreServerAPI api)
         int ground = Ground(c);
         var position = new BlockPos(c.X, ground, c.Z, 0);
         var wind = blocks.GetWindSpeedAt(position);
-        var site = new Site { At = c, Y = ground, Temperature = blocks.GetClimateAt(position,EnumGetClimateMode.NowValues).Temperature,
+        var climate = blocks.GetClimateAt(position,EnumGetClimateMode.NowValues);
+        var site = new Site { At = c, Y = ground, Temperature = climate.Temperature, Rainfall = climate.Rainfall,
             Heading = Math.Atan2(wind.Z,wind.X), Wind = Math.Sqrt(wind.X*wind.X + wind.Z*wind.Z) };
         foreach (var dir in Column.Neighbors)
         {
@@ -43,6 +44,19 @@ public sealed class Landscape(ICoreServerAPI api)
         if (Volcanoes.GeneratedVent(api,c) is Column vent && Volcanoes.SummitHeight(api,vent).HasValue)
             site.VentAt = vent;
         return site;
+    }
+    public int StormSurface(Column c)
+    {
+        int top=Surface(c);
+        if (Block(c,top,BlockLayersAccess.Fluid).IsLiquid()) return top;
+        int y=Ground(c);
+        while (y>1)
+        {
+            var b=Block(c,y);
+            if (b.Id!=0 && !Plant(b) && b.BlockMaterial!=EnumBlockMaterial.Wood && !DisasterEffects.WindCladding(b)) break;
+            y--;
+        }
+        return y;
     }
     public string CrossSection(Column c, int depth)
     {

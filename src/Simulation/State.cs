@@ -33,6 +33,8 @@ public sealed class CataclysmConfig
         DisabledDisasters ??= [];
     }
     public bool Enabled(Disaster d) => !DisabledDisasters.Contains(d.Code, StringComparer.OrdinalIgnoreCase);
+    public int EventRadius(Hazard kind,int tier) => kind==Hazard.ViolentTornado
+        ? Math.Min(8192,5*RadiusByTier[tier-1]) : RadiusByTier[tier-1];
     public double Cooldown(int tier, int daysPerMonth) => tier switch
     {
         1 => LocalCooldownDays, 2 => RegionalCooldownDays, _ => MajorCooldownSeasons[tier - 3] * 3 * daysPerMonth
@@ -46,6 +48,7 @@ public readonly record struct Column(int X, int Z)
     public static readonly Column[] Neighbors = [new(1,0), new(0,1), new(-1,0), new(0,-1)];
 }
 public readonly record struct Cell(int X, int Y, int Z);
+public readonly record struct WindfallBlock(Cell At,int BlockId);
 public readonly record struct BombImpact(int X, int Y, int Z, int Size);
 public sealed record Cover(Cell At, int Layer, string Previous, string Placed);
 public sealed record History(int Id, int Root, Hazard Kind, Column Origin, double Day,int? Radius=null);
@@ -57,6 +60,8 @@ public sealed class Episode
     public Hazard Kind { get; set; }
     public Column Origin { get; set; }
     public int GroundY { get; set; }
+    public int? TornadoGroundY { get; set; }
+    public Queue<WindfallBlock> Windfall { get; set; } = new();
     public int Seed { get; set; }
     public int Tier { get; set; }
     public int Severity()=>Tier is >=1 and <=5 ? Tier:Catalog.Get(Kind).Tier;
@@ -116,6 +121,7 @@ public sealed class Region
     public double LastDay { get; set; } = -1;
     public double Pressure { get; set; }
     public double NextRoll { get; set; }
+    public double NextStormRoll { get; set; }
     public Dictionary<int,double> Cooldowns { get; set; } = [];
     public Column? Vent { get; set; }
 }
@@ -136,7 +142,7 @@ public sealed class Site
 {
     public Column At;
     public int Y;
-    public double Temperature, Wind, Heading, Slope;
+    public double Temperature, Rainfall, Wind, Heading, Slope;
     public Column? VentAt;
 }
 
@@ -157,7 +163,8 @@ public static class Dynamics
         r.Vent = s.VentAt;
         if (s.VentAt.HasValue) r.Pressure = Math.Min(2, r.Pressure + elapsed*.24);
     }
-    public static bool Eligible(Hazard h, Site s, Region r) => s.VentAt.HasValue && h switch
+    public static bool StormWeather(Site s) => s.Rainfall>=.45 && s.Wind>=.35 && s.Temperature>=6;
+    public static bool Eligible(Hazard h, Site s, Region r) => h==Hazard.ViolentTornado ? StormWeather(s) : s.VentAt.HasValue && h switch
     {
         Hazard.Eruption => r.Pressure > 1.25,
         Hazard.VolcanicQuake => r.Pressure > .55,

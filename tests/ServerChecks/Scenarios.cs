@@ -13,6 +13,8 @@ public sealed partial class ServerChecks
         var land=new Landscape(api);
         var c=new Column(spawn.X/32*32+16,spawn.Z/32*32+16);
         int y=api.World.BlockAccessor.MapSizeY-18;
+        CheckTornado(c.Offset(-31,0),y-23);
+        CheckTornadoTrack(c.Offset(25,25),y-23);
         var ba=api.World.BlockAccessor;
         var bulk=api.World.GetBlockAccessorBulkUpdate(true,true,false);
         var soil=Required("game:soil-medium-none");
@@ -185,6 +187,7 @@ public sealed partial class ServerChecks
                 sim.Begin([c]); sim.Recover(eruption,3); sim.Commit();
                 Check(ba.GetBlock(P(-6,1,4),BlockLayersAccess.Fluid).Id==0 && ba.GetBlock(P(-6,1,4)).Code.Path=="rock-basalt","Source cools to native basalt");
                 Check(Command("start 10").Contains("warning"),"Persistent warning phase");
+                Check(Command("start 11").Contains("warning"),"Persistent tornado warning");
                 api.WorldManager.SaveGame.StoreData("cataclysmchecks:volcano-only",new byte[]{1});
                 Finish("fresh");
             });

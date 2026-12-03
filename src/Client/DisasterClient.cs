@@ -18,6 +18,7 @@ public sealed class DisasterClient : IDisposable
     readonly ClientPreferences options;
     readonly VolcanicAtmosphere atmosphere;
     readonly EruptionFlashes flashes;
+    readonly FallingTrunks trunks;
     readonly AshColumnRenderer columns;
     readonly Dictionary<int,ItemStack> debris=[];
     readonly Dictionary<int,long> lastMarks=[];
@@ -34,6 +35,7 @@ public sealed class DisasterClient : IDisposable
         api.StoreModConfig(options,"cataclysm-client.json");
         atmosphere=new(api);
         flashes=new(api);
+        trunks=new(api);
         columns=new(api,flashes);
         listener=api.Event.RegisterGameTickListener(Tick,200);
         api.Event.OnGetClimate+=Climate;
@@ -85,6 +87,7 @@ public sealed class DisasterClient : IDisposable
         var player=api.World.Player?.Entity;
         var packet=snapshot;
         var events=packet.Events;
+        trunks.Retain(player?.Pos.Dimension==0 ? events : []);
         if (player?.Pos.Dimension!=0 || api.World.Calendar==null || events.Count==0)
         {
             atmosphere.Clear(); columns.Update([],options.LowEffects,0,0); Wind(0); flashes.Retain([]); lastMarks.Clear(); arrivals.Clear(); return;
@@ -108,8 +111,26 @@ public sealed class DisasterClient : IDisposable
             if ((Hazard)v.Kind==Hazard.PyroclasticFlow && day>=v.Onset && day<v.Recede &&
                 v.Marks.Any(m=>m.Kind==TraceKind.GroundCloud && day-m.Day<.003 && Math.Abs(eye.Y-m.Y)<8 && here.DistanceSq(m.X,m.Z)<64))
                 air=air.Union(new(.82f,.99f,0));
-        atmosphere.Update(fields,air with {Haze=air.Haze*(sheltered ? .22f : 1)},Cooling(events,here,day)/12,dt);
-        Wind(air.Haze*(sheltered ? .22f : 1));
+        float storm=0, gusts=0;
+        var skies=events.Where(v=>(Hazard)v.Kind==Hazard.ViolentTornado)
+            .Select(v=>new TornadoSky(v,day,packet.ServerTimeMs*.001)).ToArray();
+        foreach (var sky in skies)
+        {
+            var v=sky.View;
+            var wind=sky.Wind;
+            double distance=Math.Sqrt(wind.Center.DistanceSq(eye.X,eye.Z));
+            float strength=sky.Strength;
+            storm=Math.Max(storm,strength*(float)Math.Clamp((12-distance/wind.WindRadius)/7,0,1));
+            gusts=Math.Max(gusts,strength*(float)Math.Clamp(1-distance/(wind.WindRadius*6),0,1));
+            // The local client runs the player's movement physics. Items and animals run on the server.
+            if (day>=v.Onset && day<v.Recede && api.World.Player!.WorldData.CurrentGameMode==EnumGameMode.Survival && player.MountedOn==null)
+            {
+                var form=VortexForm.At(wind,Tornado.CloudY(api,v.Y)-v.Y,v.Seed,v.Heading,packet.ServerTimeMs*.001);
+                wind.Lift(api.World,player.Pos,v.Y,form,player.EntityId,.70,packet.ProtectClaims,dt);
+            }
+        }
+        atmosphere.Update(fields,air with {Haze=air.Haze*(sheltered ? .22f : 1)},Cooling(events,here,day)/12,skies,storm,dt);
+        Wind(Math.Max(gusts,air.Haze)*(sheltered ? .22f : 1));
         flashes.Retain(events);
         long now=api.World.ElapsedMilliseconds;
         for (int i=arrivals.Count-1;i>=0;i--)
@@ -156,14 +177,16 @@ public sealed class DisasterClient : IDisposable
                     if (api.World.GetEntityById(id) is {} stone) particles.Trail(stone.Pos.XYZ,v.BombSizes.GetValueOrDefault(id,1));
             long last=lastMarks.GetValueOrDefault(v.Id);
             if (v.Marks.Count==0) continue;
+            foreach (var m in v.Marks.Where(m=>m.Kind==TraceKind.FallingTrunk && m.IsNew(last,packet.ServerTimeMs,950)))
+                trunks.Add(v,m,packet.ServerTimeMs);
             // Critical pulses share a packet with several terrain marks and run even at low detail.
             foreach (var m in v.Marks.Where(m=>m.IsNew(last,packet.ServerTimeMs,5000) && m.Kind is TraceKind.Burst or TraceKind.Lightning))
                 Pulse(v,m,player.CameraPos,now,low);
-            foreach (var m in v.Marks.Where(m=>m.IsNew(last,packet.ServerTimeMs,8000) && m.Kind is not (TraceKind.Burst or TraceKind.Lightning or TraceKind.Ignition))
+            foreach (var m in v.Marks.Where(m=>m.IsNew(last,packet.ServerTimeMs,8000) && m.Kind is not (TraceKind.Burst or TraceKind.Lightning or TraceKind.Ignition or TraceKind.FallingTrunk))
                 .TakeLast(low ? 4 : 10))
             {
                 if (here.DistanceSq(m.X,m.Z)>Math.Pow(m.Kind==TraceKind.GroundCloud ? 330 : 170,2) || Math.Abs(eye.Y-m.Y)>150) continue;
-                DrawMark(v,m,low,sheltered);
+                DrawMark(v,m,low,sheltered,day);
             }
             lastMarks[v.Id]=Math.Max(last,v.Marks[^1].Sequence);
         }
@@ -200,21 +223,29 @@ public sealed class DisasterClient : IDisposable
     {
         var at=new Vec3d(m.X+.5,m.Y+.5,m.Z+.5);
         double distance=eye.DistanceTo(at);
-        float range=EruptionProfile.SightRange(v.Radius);
+        bool tornado=(Hazard)v.Kind==Hazard.ViolentTornado;
+        float range=tornado ? Tornado.SightRange : EruptionProfile.SightRange(v.Radius);
         if (distance>range) return;
         bool bolt=m.Kind==TraceKind.Lightning;
         int seed=Dynamics.Hash(v.Seed,m.X^m.Y,m.Z);
-        flashes.Add(v.Id,m,seed,32+v.Pressure*22);
+        flashes.Add(v.Id,m,seed,tornado ? 78 : 32+v.Pressure*22,tornado);
         if (!bolt && distance<330) particles!.Burst(m,low);
         string sound=bolt ? distance<200 ? "weather/lightning-near" : "weather/lightning-distant" : "effect/largeexplosion";
         arrivals.Add((v.Id,now+(long)(distance/320*1000),sound,at,bolt ? .80f : .95f,range,0));
         if (!bolt && distance<210) arrivals.Add((v.Id,now+170+(long)(distance/210*1000),"",at,0,range,(float)(1-distance/210)*.38f));
     }
-    void DrawMark(DisasterView v,EffectMark m,bool low,bool sheltered)
+    void DrawMark(DisasterView v,EffectMark m,bool low,bool sheltered,double day)
     {
         var at=new Vec3d(m.X+.5,m.Y+.65,m.Z+.5);
         switch (m.Kind)
         {
+            case TraceKind.WindDebris:
+                if (m.BlockId<=0) break;
+                var wind=Tornado.At(v,day);
+                double dx=at.X-wind.X, dz=at.Z-wind.Z, r=Math.Max(1,Math.Sqrt(dx*dx+dz*dz));
+                if (!debris.TryGetValue(m.BlockId,out var fragment)) debris[m.BlockId]=fragment=new(api.World.GetBlock(m.BlockId));
+                api.World.SpawnCubeParticles(at,fragment,.7f,low ? 4 : 12,1,null,new((float)(-3*dz/r),4,(float)(3*dx/r)));
+                break;
             case TraceKind.SteamBlast:
                 for (int i=0;i<(low ? 3 : 7);i++)
                     particles!.Vapor(at.X,at.Y+1.8*i,at.Z,4+.55*i);
@@ -247,6 +278,6 @@ public sealed class DisasterClient : IDisposable
     {
         api.Event.UnregisterGameTickListener(listener);
         api.Event.OnGetClimate-=Climate;
-        Wind(0); columns.Dispose(); flashes.Dispose(); atmosphere.Dispose();
+        Wind(0); columns.Dispose(); trunks.Dispose(); flashes.Dispose(); atmosphere.Dispose();
     }
 }

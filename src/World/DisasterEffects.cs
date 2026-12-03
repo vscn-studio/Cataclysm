@@ -30,6 +30,9 @@ public sealed partial class DisasterEffects(ICoreServerAPI api, Landscape land, 
         if (written==0 && ignitions.Count==0 && completedCraters.Count==0) return;
         if (written>0) bulk.Commit();
         written=0;
+        foreach (var drop in windDrops)
+            api.World.SpawnItemEntity(drop.Stack,drop.Position,drop.Motion);
+        windDrops.Clear();
         foreach (var cell in fluidUpdates)
         {
             var p = Pos(cell);
@@ -65,13 +68,15 @@ public sealed partial class DisasterEffects(ICoreServerAPI api, Landscape land, 
     static BlockPos Pos(Cell c) => new(c.X,c.Y,c.Z,0);
     static Cell At(Column c,int y) => new(c.X,y,c.Z);
     bool Reach(Episode e, Column c) => e.Contains(c) && Nearby(c) && land.Loaded(c);
-    bool CanChange(Cell c)
+    bool CanChange(Cell c) => Nearby(new(c.X,c.Z)) && CanReplace(c);
+    bool CanReplace(Cell c,bool allowFarmland=false)
     {
-        if (c.Y < 2 || c.Y >= api.World.BlockAccessor.MapSizeY-1 || !Nearby(new(c.X,c.Z))) return false;
+        if (c.Y < 2 || c.Y >= api.World.BlockAccessor.MapSizeY-1) return false;
         var p = Pos(c);
         if (api.World.BlockAccessor.GetChunkAtBlockPos(p)==null) return false;
         var entity=api.World.BlockAccessor.GetBlockEntity(p);
-        if (entity!=null && entity.Block.Code.ToString()!="game:tallgrass-eaten-free") return false;
+        if (entity!=null && entity.Block.Code.ToString()!="game:tallgrass-eaten-free" &&
+            !(allowFarmland && entity is BlockEntityFarmland)) return false;
         if (!config.ProtectClaims) return true;
         return api.World.Claims.Get(p) is not {Length: >0} &&
             !BlockFacing.ALLFACES.Any(face => api.World.Claims.Get(p.AddCopy(face)) is {Length: >0});
@@ -136,12 +141,12 @@ public sealed partial class DisasterEffects(ICoreServerAPI api, Landscape land, 
         Recover(e.Covers, ref cursor,count);
         e.CleanupIndex = cursor;
     }
-    void Mark(Episode e,Cell p,TraceKind kind,double day,int block=0)
+    void Mark(Episode e,Cell p,TraceKind kind,double day,int block=0,int trunkLength=0)
     {
         if (e.Marks.Any(m => m.Kind==kind && m.EmittedAtMs==stepTimeMs && Math.Abs(m.X-p.X)+Math.Abs(m.Z-p.Z)<4)) return;
         if (e.Marks.Count>=32) e.Marks.RemoveAt(0);
         e.Marks.Add(new(){X=p.X,Y=p.Y,Z=p.Z,Kind=kind,Day=day,BlockId=block,
-            Sequence=++e.LastMarkSequence,EmittedAtMs=stepTimeMs});
+            Sequence=++e.LastMarkSequence,EmittedAtMs=stepTimeMs,TrunkLength=trunkLength});
     }
     static void Enqueue(Episode e,Column c)
     {
@@ -150,6 +155,11 @@ public sealed partial class DisasterEffects(ICoreServerAPI api, Landscape land, 
     public void Step(Episode e,double day,int iterations)
     {
         var rng = new Random(Dynamics.Hash(e.Seed,e.Cursor++,0));
+        if (e.Kind==Hazard.ViolentTornado)
+        {
+            if (e.Stage(day)==Phase.Active) TornadoStep(e,day,iterations,rng);
+            return;
+        }
         if (!e.Initialized)
         {
             if (e.Kind!=Hazard.Ashfall && !Reach(e,e.Origin)) return;

@@ -4,7 +4,7 @@ using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 namespace Cataclysm;
 
-public enum TraceKind { Dust = 0, Steam = 2, GroundCloud = 4, Gas = 5, Fall = 9, Burst = 10, Lightning, Fissure, Mud, WaterAsh, Melt, SteamBlast, Embers, Ignition }
+public enum TraceKind { Dust = 0, Steam = 2, GroundCloud = 4, Gas = 5, Fall = 9, Burst = 10, Lightning, Fissure, Mud, WaterAsh, Melt, SteamBlast, Embers, Ignition, WindDebris, FallingTrunk }
 [ProtoContract]
 public sealed class EffectMark
 {
@@ -18,6 +18,7 @@ public sealed class EffectMark
     // The timestamp belongs to a single server session. Restored terrain marks still
     // describe a flow front, but their one-shot sounds and flashes have passed.
     [System.Text.Json.Serialization.JsonIgnore, ProtoMember(8)] public long EmittedAtMs;
+    [ProtoMember(9)] public int TrunkLength;
 
     internal bool IsNew(long lastSequence, long serverTimeMs, int lifetimeMs) =>
         Sequence > lastSequence && EmittedAtMs > 0 && serverTimeMs >= EmittedAtMs &&

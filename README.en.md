@@ -2,7 +2,7 @@
 
 [简体中文](README.md)
 
-Cataclysm adds volcanoes with craters and layered rock to standard Vintage Story worlds. From a ridge across the wind, you can watch the ash column rise and lightning branch inside it. Walk downwind and the hills fade into ash. Lava cools into rock on the slopes, volcanic bombs leave impact craters, and vanilla fire can spread through grass and trees.
+Cataclysm adds violent tornadoes and volcanic disasters to Vintage Story. Tornadoes follow a curved track beneath a thunderstorm, lifting loose items and leaving damage in forests and fields. In standard worlds, volcanoes form with craters and layered rock. From a ridge across the wind, you can watch the ash column rise and lightning branch inside it. Lava cools into rock on the slopes, volcanic bombs leave impact craters, and vanilla fire can spread through grass and trees.
 
 | Mod ID | Mod version | Supported game versions | Install on |
 | --- | --- | --- | --- |
@@ -10,9 +10,26 @@ Cataclysm adds volcanoes with craters and layered rock to standard Vintage Story
 
 ## Installation and handbook
 
-Place `cataclysm_1.0.0.zip` in the `Mods/` folder of your game data directory. When upgrading, replace the previous ZIP and restart the game.
+Place `cataclysm_1.0.0.zip` in the `Mods/` folder of your game data directory. To update, stop the game or server, replace the old ZIP and restart.
 
 Open the survival handbook and search for **Cataclysm**. Its four linked guides cover field geology, eruption stages, secondary events and commands. The guides are available in English and Chinese and follow the game’s language setting.
+
+## Violent tornado
+
+Enter **`/cataclysm trigger 11`** in overworld chat for immediate touchdown at your position. Use `/cataclysm start 11` to watch the rotating cloud base during the warning phase. Both commands require `controlserver`.
+
+Tornadoes can form near players in warm, wet conditions with enough wind. By default the eye follows a curved track about 287 blocks downwind inside a 360-block event radius. The updraft expands and contracts around a nominal radius of 72 blocks. Clouds roll and darken, and occasional lightning lights up the curved funnel. Dust feeds inward at ground level and spins faster near the core. Wood fragments and stones spiral upward through slanting rain, and gusts throw some of them clear. The wind also lifts exposed animals and survival players.
+
+| Along the track | What to look for |
+| --- | --- |
+| Naturally grown trees | Trunks fall downwind and snap into debris when the landing is blocked. Branches and leaves are torn from the same crown over successive gusts. |
+| Flowers, grass and turf | Exposed flowers are uprooted. Flattened tall grass can regrow through the native grass cycle. Near the eye, torn turf exposes bare soil. |
+| Crops and farmland | The wind uproots crops. Damaged farmland, including fallow plots, returns to bare soil of the same fertility and needs tilling again. |
+| Buildings and loose items | Some exterior walls and roof sections can tear away. Loose stones, sticks and building drops can become airborne. An intact roof shelters crops and loose items underneath. |
+
+To inspect a storm track, pick a loaded field or woodland edge, stand about 180–250 blocks to one side and enter `/cataclysm trigger 11 X Y Z` with the site's map coordinates. If the command returns `#17`, use `/cataclysm status 17` to check the eye's location, direction and damaged block count. Look for concentrated damage along the eye's path and scattered damage farther out. Use `/cataclysm stop 17` to end the event. Fallen timber and damaged fields persist in the save.
+
+Terrain damage is processed during the active phase in loaded chunks. With the default settings, the eye can affect terrain along its track while a player is within about 268 blocks of it. Claim protection is on by default and covers the original tree, its landing site and farmland. The warning, active and recovery phases last 0.04, 0.16 and 0.035 in-game days by default.
 
 ## Trigger an eruption
 
@@ -96,6 +113,7 @@ Use `/cataclysm info TYPE` for field notes. The numeric ID and the code both wor
 | ID | Code | What to observe |
 | --- | --- | --- |
 | 10 | `volcanic-earthquake` | Rumbling, tremors and rockfalls on steep slopes |
+| 11 | `violent-tornado` | A moving funnel lifts items, fells trees, flattens grass and damages fields and buildings |
 | 34 | `volcanic-eruption` | Five-stage eruption with secondary events tied to pressure, progress and terrain |
 | 35 | `lava-flow` | Crater pooling, overflow, steam on water contact, ignition and cooling to basalt |
 | 36 | `ashfall` | Dimmer skies, haze and falling ash outdoors downwind |
@@ -131,9 +149,9 @@ Server settings are stored in `ModConfig/cataclysm.json`.
 | `NaturalEvents`, `GenerateVolcanoes` | `true`, `true` | Natural activity and volcano generation in new standard-world chunks |
 | `DisabledDisasters` | `[]` | Event codes to disable |
 | `DurationMultiplier`, `MajorAshRadius` | `1`, `2048` | Event duration and the ash range limit for major eruptions. The main event’s default warning, active and recovery periods last 0.18, 0.38 and 1 in-game days |
-| `RadiusByTier` | `[32,72,160,448,2048]` | Base radius in blocks for the five severity tiers |
+| `RadiusByTier` | `[32,72,160,448,2048]` | Base radius in blocks for the five severity tiers. Tornadoes use five times the tier-two value as their event radius |
 | `LocalCooldownDays`, `RegionalCooldownDays`, `MajorCooldownSeasons` | `3`, `7`, `[1,2,4]` | Time before another natural event of that tier can start in the region. Tiers 1 and 2 use game days, and tiers 3–5 use seasons |
-| `PlayerActivityRadius`, `BlockWritesPerSecond`, `MaxActiveEvents` | `160`, `96`, `16` | Local simulation radius, block writes per second and simultaneous active events |
+| `PlayerActivityRadius`, `BlockWritesPerSecond`, `MaxActiveEvents` | `160`, `96`, `16` | Player simulation radius, block writes per second shared across events and simultaneous active events. Tornadoes add 1.5 times their nominal wind radius to the player distance check |
 | `ProtectClaims` | `true` | Restricts terrain edits in claimed land. Subsequent fire and fluid spread use vanilla mechanics |
 
 Client settings in `ModConfig/cataclysm-client.json` control reduced visual effects (`LowEffects`, default `false`), camera shake intensity (`CameraShake`, `0.55`) and sound volume (`Volume`, `0.65`). Event progress is saved with the world. When a player approaches a natural crater in an older save, the mod gradually clears residual turf and tall grass from exposed rock. New volcanic strata form as standard worlds generate new chunks.

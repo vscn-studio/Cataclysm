@@ -30,7 +30,7 @@ public sealed partial class DisasterServer : IDisposable
         state.SummitHeights[WorldState.SummitKey(center)]=height;
     }
     int ticks, rotation;
-    long listener;
+    long listener, windListener;
     bool ready;
     double Day=>api.World.Calendar.TotalDays;
     public DisasterServer(ICoreServerAPI api,CataclysmConfig config,IServerNetworkChannel channel)
@@ -64,6 +64,7 @@ public sealed partial class DisasterServer : IDisposable
         api.Event.ChunkColumnLoaded+=effects.QueueOldCrater;
         ready=true;
         listener=api.Event.RegisterGameTickListener(Tick,1000);
+        windListener=api.Event.RegisterGameTickListener(WindTick,100);
         api.Logger.Notification("Cataclysm loaded {0} disaster definitions and {1} saved events.",Catalog.All.Length,state.Events.Count);
     }
     internal static void RetireAshLayers(WorldState world)
@@ -145,6 +146,12 @@ public sealed partial class DisasterServer : IDisposable
         var online=api.World.AllOnlinePlayers.OfType<IServerPlayer>().Where(p=>p.Entity?.Pos.Dimension==0).ToArray();
         Simulate(online.Select(Location).ToArray(),online);
     }
+    void WindTick(float dt)
+    {
+        double day=Day;
+        foreach (var e in state.Events)
+            if (e.Kind==Hazard.ViolentTornado && e.Stage(day)==Phase.Active) effects.LiftEntities(e,day,dt);
+    }
     internal void Simulate(Column[] locations,IServerPlayer[] online)
     {
         double day=Day;
@@ -156,11 +163,13 @@ public sealed partial class DisasterServer : IDisposable
                 var c=group.ElementAt((ticks/8)%group.Count());
                 if (!land.Loaded(c)) continue;
                 var site=land.Read(c);
+                if (config.NaturalEvents && Dynamics.StormWeather(site))
+                    Schedule(RegionAt(c),site,c,day,storm:true);
                 if (site.VentAt is not Column vent || !land.Loaded(vent)) continue;
                 var r=RegionAt(vent);
                 Dynamics.Observe(r,site,day);
                 if (Volcanoes.SummitHeight(api,vent) is int height) RecordSummit(vent,height);
-                if (config.NaturalEvents) Schedule(r,site,day);
+                if (config.NaturalEvents) Schedule(r,site,vent,day);
             }
         }
         var observed=state.Events.Where(e=>e.Kind==Hazard.Eruption && e.End>day &&
@@ -194,6 +203,11 @@ public sealed partial class DisasterServer : IDisposable
                 continue;
             }
             if (!locations.Any(p=>e.Origin.DistanceSq(p.X,p.Z)<=Math.Pow(Math.Max(ViewRange(e),e.Radius+config.PlayerActivityRadius),2))) continue;
+            if (e.Kind==Hazard.ViolentTornado)
+            {
+                var eye=Tornado.At(e,day).Center;
+                if (land.Loaded(eye)) e.TornadoGroundY=land.StormSurface(eye);
+            }
             if (e.Kind==Hazard.Eruption)
             {
                 var profile=EruptionProfile.At(View(e),day);
@@ -204,7 +218,7 @@ public sealed partial class DisasterServer : IDisposable
             if (phase==Phase.Active)
             {
                 effects.Step(e,day,Math.Clamp(config.BlockWritesPerSecond/Math.Max(1,active.Length)/2,4,72));
-                if (ticks%4==0 && (e.Kind==Hazard.Eruption || e.WetAsh.HasValue || effects.Nearby(e.Origin) && land.Loaded(e.Origin))) Cascade(e,day);
+                if (e.Kind!=Hazard.ViolentTornado && ticks%4==0 && (e.Kind==Hazard.Eruption || e.WetAsh.HasValue || effects.Nearby(e.Origin) && land.Loaded(e.Origin))) Cascade(e,day);
             }
         }
         effects.RestoreCraterSurfaces();
@@ -215,19 +229,20 @@ public sealed partial class DisasterServer : IDisposable
         rotation=(rotation+1)%Math.Max(1,active.Length);
         foreach (var p in online) Sync(p);
     }
-    void Schedule(Region r,Site s,double day)
+    void Schedule(Region r,Site s,Column source,double day,bool storm=false)
     {
-        if (day<r.NextRoll || state.Events.Count(e=>e.Recede>day)>=config.MaxActiveEvents) return;
-        r.NextRoll=day+.12;
+        if (day<(storm ? r.NextStormRoll : r.NextRoll) || state.Events.Count(e=>e.Recede>day)>=config.MaxActiveEvents) return;
+        if (storm) r.NextStormRoll=day+.12;
+        else r.NextRoll=day+.12;
         // Several player regions can observe the same vent.
         if (state.Events.Any(e=>e.Recede>day && (e.Contains(s.At) || Dynamics.RegionKey(e.Origin)==Dynamics.RegionKey(s.At)))) return;
-        var eligible=Catalog.All.Where(d=>config.Enabled(d) && r.Cooldowns.GetValueOrDefault(d.Id==Hazard.Eruption && r.Pressure>1.7 ? 4:d.Tier,double.MinValue)<=day
+        var eligible=Catalog.All.Where(d=>(d.Id==Hazard.ViolentTornado)==storm && config.Enabled(d) && r.Cooldowns.GetValueOrDefault(d.Id==Hazard.Eruption && r.Pressure>1.7 ? 4:d.Tier,double.MinValue)<=day
             && Dynamics.Eligible(d.Id,s,r)).ToArray();
         int roll=Dynamics.Hash(api.World.Seed^(int)(day*8),Dynamics.Grid(s.At.X,256),Dynamics.Grid(s.At.Z,256));
-        if (eligible.Length==0 || roll%100>=14 || s.VentAt is not Column vent) return;
+        if (eligible.Length==0 || roll%100>=14) return;
         var chosen=eligible[(roll/101)%eligible.Length];
         if ((chosen.Tier>=4 || chosen.Id==Hazard.Eruption && r.Pressure>1.7) && (roll/1009)%4!=0) return;
-        var e=Start(chosen,vent,s.Heading,null);
+        var e=Start(chosen,source,s.Heading,null);
         if (e==null) return;
         r.Cooldowns[e.Severity()]=day+config.Cooldown(e.Severity(),api.World.Calendar.DaysPerMonth);
     }
@@ -238,7 +253,7 @@ public sealed partial class DisasterServer : IDisposable
         if (!sourceLoaded && (d.Id!=Hazard.Ashfall || parent==null)) return null;
         double pressure=d.Id==Hazard.Eruption ? eruptionPressure ?? Math.Max(.65,RegionAt(c).Pressure) : 0;
         int tier=pressure>1.7 ? 4:d.Tier;
-        int radius=config.RadiusByTier[tier-1];
+        int radius=config.EventRadius(d.Id,tier);
         int id=state.NextId++;
         double k=config.DurationMultiplier, day=Day;
         var e=new Episode { Id=id,Root=parent?.Root ?? id,Kind=d.Id,Origin=c,
@@ -246,6 +261,7 @@ public sealed partial class DisasterServer : IDisposable
             Heading=heading,Seed=Dynamics.Hash(api.World.Seed,id,(int)d.Id),Start=day,Onset=day+d.Warning*k,
             Recede=day+(d.Warning+d.Duration)*k,End=day+(d.Warning+d.Duration+d.Recovery)*k };
         if (d.Id==Hazard.Eruption) e.AshRadius=AshRange(e);
+        if (d.Id==Hazard.ViolentTornado) e.TornadoGroundY=land.StormSurface(c);
         if (d.Id==Hazard.Ashfall) e.Radius=parent!=null ? AshRange(parent) : Math.Max(radius,config.MajorAshRadius/4);
         state.Events.Add(e); state.History.Add(new(id,e.Root,e.Kind,c,day,e.Radius));
         if (state.History.Count>512)
@@ -311,6 +327,7 @@ public sealed partial class DisasterServer : IDisposable
         if (ready)
         {
             api.Event.UnregisterGameTickListener(listener);
+            api.Event.UnregisterGameTickListener(windListener);
             api.Event.OnGetClimate-=Climate;
             api.Event.ChunkColumnLoaded-=effects.QueueOldCrater;
         }

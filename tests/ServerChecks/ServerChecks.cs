@@ -64,10 +64,10 @@ public sealed partial class ServerChecks : ModSystem
     {
         CheckOldExposure();
         Check(CataclysmMod.Supported(new(1,23,7)) && !CataclysmMod.Supported(new(1,22,9)) && !CataclysmMod.Supported(new(1,24,0)),"Version family guard");
-        Check(Catalog.All.Select(d=>(int)d.Id).SequenceEqual(new[]{10,34,35,36,37,38,39,40,41,61}),"Nine volcano IDs and volcanic lahar, retired IDs reserved");
+        Check(Catalog.All.Select(d=>(int)d.Id).SequenceEqual(new[]{10,11,34,35,36,37,38,39,40,41,61}),"Volcanic catalogue and violent tornado retain stable IDs");
         Check(!api.World.Blocks.Any(b=>b?.Code?.Domain=="cataclysm") && !api.World.Items.Any(i=>i?.Code?.Domain=="cataclysm"),"Zero registered items or blocks");
         Check(!api.World.GridRecipes.Any(r=>r.Output?.Code?.Domain=="cataclysm"),"Zero instrument recipes");
-        Check(!Command("list").Contains("tornado") && Command("trigger 56").Contains("Unknown"),"Retired IDs inaccessible");
+        Check(Command("list").Contains("violent-tornado") && Command("trigger 56").Contains("Unknown"),"Tornado available and retired IDs inaccessible");
         foreach (var entry in api.Assets.Get(new AssetLocation("cataclysm:config/legacyblocks.json")).ToObject<Dictionary<string,string>>())
             Check(Required(entry.Value).Code.ToString()==entry.Value,"Migration target "+entry.Value);
         foreach (var d in Catalog.All)
@@ -185,6 +185,13 @@ public sealed partial class ServerChecks : ModSystem
         var state=Saved();
         Check(state.Version==2 && state.Events.All(e=>Catalog.Contains(e.Kind)),"Reload v2 event store");
         Check(Command("status").Contains("volcanic-earthquake") && Command("history 50").Contains("caldera-collapse"),"Live instance and history survived restart");
+        Check(state.Events.Any(e=>e.Kind==Hazard.ViolentTornado && e.TornadoGroundY.HasValue) &&
+            Command("status").Contains("violent-tornado"),"Tornado position survives restart");
+        var torn=JsonSerializer.Deserialize<Cell>(api.WorldManager.SaveGame.GetData("cataclysmchecks:torn-plot")!);
+        var plot=new BlockPos(torn.X,torn.Y,torn.Z,0);
+        var blocks=api.World.BlockAccessor;
+        Check(blocks.GetBlock(plot).Code.Path=="soil-high-none" && blocks.GetBlockEntity(plot)==null && blocks.GetBlock(plot.UpCopy()).Id==0,
+            "Tornado-damaged farmland reloads as bare soil without its crop or block entity");
         Check(Command("locate volcano 4096").Contains("Confirmed generated volcano"),"Vent index survived restart");
         Finish("restart");
     }

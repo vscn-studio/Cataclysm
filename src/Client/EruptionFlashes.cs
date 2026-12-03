@@ -1,4 +1,5 @@
 using Vintagestory.API.Client;
+using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
 
 namespace Cataclysm;
@@ -12,14 +13,20 @@ internal sealed class EruptionFlashes : IRenderer
         public readonly int EventId=eventId,Segments=segments;
         public readonly MeshRef? Mesh=mesh;
         public float Age;
+        public bool LightsLandscape;
     }
     readonly ICoreClientAPI api;
     readonly List<Flash> live=[];
+    readonly AmbientModifier lightning=new AmbientModifier().EnsurePopulated();
+    const string LightningKey="cataclysm-storm-lightning";
     public double RenderOrder=>.36;
     public int RenderRange=>1400;
     public EruptionFlashes(ICoreClientAPI api)
     {
         this.api=api;
+        lightning.SceneBrightness.Value=1.35f;
+        lightning.FogBrightness.Value=1.3f;
+        lightning.CloudBrightness.Value=1.4f;
         api.Event.RegisterRenderer(this,EnumRenderStage.AfterOIT,"cataclysm-lightning");
     }
     internal static float[] Branches(int seed,double span)
@@ -41,7 +48,7 @@ internal sealed class EruptionFlashes : IRenderer
         Branch(new(),rng.NextDouble()*Math.Tau,15,span/15);
         return points.ToArray();
     }
-    public void Add(int eventId,EffectMark mark,int seed,double span)
+    public void Add(int eventId,EffectMark mark,int seed,double span,bool lightsLandscape=false)
     {
         MeshRef? mesh=null;
         int segments=0;
@@ -58,6 +65,7 @@ internal sealed class EruptionFlashes : IRenderer
         }
         while (live.Count>=5) Remove(0);
         var flash=new Flash(eventId,new(mark.X+.5,mark.Y+.3,mark.Z+.5),lightning ? new(27,34,48) : new(34,12,3),mesh,segments);
+        flash.LightsLandscape=lightsLandscape;
         live.Add(flash); api.Render.AddPointLight(flash);
     }
     public void Retain(IReadOnlyList<DisasterView> views)
@@ -80,11 +88,12 @@ internal sealed class EruptionFlashes : IRenderer
     }
     public void OnRenderFrame(float dt,EnumRenderStage stage)
     {
-        if (live.Count==0) return;
+        if (live.Count==0) { api.Ambient.CurrentModifiers.Remove(LightningKey); return; }
         var render=api.Render;
         var shader=render.GetEngineShader(EnumShaderProgram.Lines);
         var previous=render.CurrentActiveShader;
         var camera=api.World.Player.Entity.CameraPos;
+        float exposure=0;
         shader.Use();
         shader.UniformMatrix("projection",render.CurrentProjectionMatrix);
         shader.UniformMatrix("view",render.CameraMatrixOriginf);
@@ -94,6 +103,8 @@ internal sealed class EruptionFlashes : IRenderer
             f.Age+=Math.Min(dt,.08f);
             if (f.Age>.31f) { Remove(i); continue; }
             if (f.Mesh==null || f.Age is >.105f and <.16f) continue;
+            if (f.LightsLandscape)
+                exposure=Math.Max(exposure,CloudLight(f.EventId)*(float)Math.Clamp(1-camera.DistanceTo(f.Pos)/1100,0,1));
             shader.Uniform("lineWidth",f.Age<.10f ? 1.05f : .67f);
             shader.Uniform("color",new Vec4f(.76f,.82f,1f,1f));
             shader.Uniform("glowLevel",1f);
@@ -101,10 +112,14 @@ internal sealed class EruptionFlashes : IRenderer
             render.RenderMeshInstanced(f.Mesh,f.Segments);
         }
         shader.Stop(); previous?.Use();
+        lightning.SceneBrightness.Weight=lightning.FogBrightness.Weight=lightning.CloudBrightness.Weight=exposure;
+        if (exposure>0 && !api.Ambient.CurrentModifiers.ContainsKey(LightningKey))
+            api.Ambient.CurrentModifiers.InsertBefore("serverambient",LightningKey,lightning);
     }
     public void Dispose()
     {
         api.Event.UnregisterRenderer(this,EnumRenderStage.AfterOIT);
         while (live.Count>0) Remove(live.Count-1);
+        api.Ambient.CurrentModifiers.Remove(LightningKey);
     }
 }

@@ -3,7 +3,7 @@ namespace Cataclysm;
 // Values are stored in worlds as well as in command histories.
 public enum Hazard
 {
-    VolcanicQuake = 10, Eruption = 34, LavaFlow = 35, Ashfall = 36, PyroclasticFlow = 37,
+    VolcanicQuake = 10, ViolentTornado = 11, Eruption = 34, LavaFlow = 35, Ashfall = 36, PyroclasticFlow = 37,
     VolcanicBombs = 38, GasLeak = 39, VolcanicWinter = 40, Caldera = 41, Lahar = 61
 }
 
@@ -14,6 +14,7 @@ public static class Catalog
 {
     public static readonly Disaster[] All = [
         new(Hazard.VolcanicQuake, "volcanic-earthquake", 2, .10, .12, .3),
+        new(Hazard.ViolentTornado, "violent-tornado", 2, .04, .16, .035),
         new(Hazard.Eruption, "volcanic-eruption", 3, .18, .38, 1),
         new(Hazard.LavaFlow, "lava-flow", 2, .08, .55, .8),
         new(Hazard.Ashfall, "ashfall", 2, .10, .7, .8),

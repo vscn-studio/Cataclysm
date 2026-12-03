@@ -10,7 +10,7 @@ public sealed partial class DisasterServer
     void Commands()
     {
         var args=api.ChatCommands.Parsers;
-        var root=api.ChatCommands.Create("cataclysm").WithDescription("Survey volcanic terrain and manage eruptions").RequiresPrivilege(Privilege.controlserver);
+        var root=api.ChatCommands.Create("cataclysm").WithDescription("Survey volcanic terrain and manage disasters").RequiresPrivilege(Privilege.controlserver);
         TextCommandResult Help(TextCommandCallingArgs call)=>TextCommandResult.Success(T(call,"command-help"));
         root.HandleWith(Help);
         root.BeginSubCommand("help").WithDescription("Show terrain, event and volcano commands").HandleWith(Help);
@@ -19,13 +19,13 @@ public sealed partial class DisasterServer
                 $"{(int)d.Id} {T(call,"hazard-"+d.Code)} [{d.Code}, {d.Tier}]"))))));
         root.BeginSubCommand("terrain").WithDescription("Survey a loaded surface and regional conditions").WithArgs(args.OptionalWorldPosition("position"))
             .HandleWith(call=>AtCommand(call,0,Survey));
-        root.BeginSubCommand("info").WithDescription("Show a volcanic event and its field test").WithArgs(args.Word("disaster"))
+        root.BeginSubCommand("info").WithDescription("Show a disaster and its field test").WithArgs(args.Word("disaster"))
             .HandleWith(call=>
             {
                 var d=Catalog.Find((string)call[0]);
                 if (d==null) return Error(call,"unknown-kind");
                 return TextCommandResult.Success(T(call,"field-test",T(call,"hazard-"+d.Code),d.Code,d.Tier,
-                    d.Id==Hazard.Ashfall ? Math.Max(config.MajorAshRadius/4,config.RadiusByTier[d.Tier-1]) : config.RadiusByTier[d.Tier-1],
+                    d.Id==Hazard.Ashfall ? Math.Max(config.MajorAshRadius/4,config.RadiusByTier[d.Tier-1]) : config.EventRadius(d.Id,d.Tier),
                     d.Warning*config.DurationMultiplier,d.Duration*config.DurationMultiplier,
                     T(call,"test-"+d.Code),(int)d.Id));
             });
@@ -150,12 +150,14 @@ public sealed partial class DisasterServer
         var stage=e.Stage(day);
         double next=stage switch { Phase.Warning=>e.Onset,Phase.Active=>e.Recede,_=>e.End };
         return T(call,"event-detail",e.Id,Catalog.Get(e.Kind).Code,T(call,"stage-"+stage.ToString().ToLowerInvariant()),
-            Position(e.Origin,e.GroundY),e.Radius,e.Root,Math.Max(0,next-day).ToString("0.000"),e.Severity());
+            Position(e.Kind==Hazard.ViolentTornado ? Tornado.At(e,day).Center : e.Origin,e.TornadoGroundY ?? e.GroundY),
+            e.Radius,e.Root,Math.Max(0,next-day).ToString("0.000"),e.Severity());
     }
     string FieldStatus(TextCommandCallingArgs call,Episode e)
     {
         string? detail=e.Kind switch
         {
+            Hazard.ViolentTornado=>T(call,"status-tornado",T(call,DirectionKey(Math.Cos(e.Heading),Math.Sin(e.Heading))),e.Displaced),
             Hazard.Eruption=>T(call,"status-eruption",e.EruptionPressure,e.Children.Count,
                 T(call,"volcano-stage-"+(1+(int)EruptionProfile.At(View(e),Day).Stage)),AshRange(e),T(call,DirectionKey(Math.Cos(e.Heading),Math.Sin(e.Heading)))),
             Hazard.LavaFlow when e.CraterLake is LavaLake lake=>T(call,"status-lake",lake.Level),
@@ -248,7 +250,7 @@ public sealed partial class DisasterServer
                 lines.Add(Located(call,from,p,label,y));
             }
         }
-        var live=state.Events.Where(e=>e.Recede>Day && InRange(e.Origin))
+        var live=state.Events.Where(e=>e.Kind!=Hazard.ViolentTornado && e.Recede>Day && InRange(e.Origin))
             .OrderBy(e=>from.DistanceSq(e.Origin.X,e.Origin.Z)).ThenBy(e=>e.Id).FirstOrDefault();
         if (live!=null) lines.Add(T(call,"active-vent",Describe(call,live)));
         Nearest(state.ConfirmedVolcanoes,"confirmed");
